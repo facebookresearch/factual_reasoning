@@ -1,0 +1,15 @@
+clusterscope>=0.0.6
+pip>=25.2
+tensorboard~=2.16
+
+[arrow]
+pyarrow>=17.0.0
+retrying~=1.3.4
+polars>=1.19.0
+xxhash~=3.5
+
+[fs2v05-pt271-cu128]
+torch==2.7.1+cu128
+torchaudio==2.7.1+cu128
+torchvision==0.22.1+cu128
+fairseq2n==0.5.2
