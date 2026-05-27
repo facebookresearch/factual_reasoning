@@ -1,0 +1,5 @@
+name: llama3_instruct@user
+tokenizer: /datasets/pretrained-llms/Llama-3.1-8B-Instruct/original/tokenizer.model
+tokenizer_family: llama
+use_v2_tokenizer: true
+use_eot: true

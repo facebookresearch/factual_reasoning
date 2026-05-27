@@ -1,0 +1,8 @@
+name: llama3_1_8b_instruct@user
+model_family: llama
+model_arch: llama3_1_8b
+checkpoint: /datasets/pretrained-llms/Llama-3.1-8B-Instruct/original/consolidated.00.pth
+tokenizer: /datasets/pretrained-llms/Llama-3.1-8B-Instruct/original/tokenizer.model
+tokenizer_family: llama
+use_v2_tokenizer: true
+use_eot: true

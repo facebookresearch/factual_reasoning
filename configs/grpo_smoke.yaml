@@ -1,0 +1,238 @@
+model:
+  compile_options:
+    _set_:
+      fullgraph: false
+      dynamic: null
+      mode: default
+      backend: inductor
+      backend_options: null
+  _set_:
+    name: checkpoint_step_94
+    family: null
+    arch: null
+    config_overrides: null
+    path: null
+    mmap: false
+    compile: false
+dataset:
+  extras:
+    _set_:
+      keep_jsonl_keys:
+      - question
+  _set_:
+    name: factual_reasoning_smoke_grpo
+    path: data/grpo/smoke_train.jsonl
+    family: prompt_dataset
+    train_split: train
+    valid_split: null
+    source_encode_mode: prompt
+    target_encode_mode: prompt_response
+    min_seq_len: 1
+    max_seq_len: 512
+    batch_size: 1
+    example_shuffle_window: 0
+    batch_shuffle_window: 0
+    num_prefetch: 1
+    src_key: src
+tokenizer:
+  _set_:
+    name: llama3_instruct
+gang:
+  _set_:
+    tensor_parallel_size: 1
+    timeout: 15
+    high_priority: true
+trainer:
+  fsdp:
+    _set_:
+      version: v1
+      granularity: layer
+      hybrid: false
+      reshard_after_forward: true
+      fp32_reduce: true
+  grad_accumulation:
+    _set_:
+      num_batches: 1
+      no_sync: false
+  activation_checkpointing:
+    _set_:
+      mode: layerwise
+      every_nth_layer: 1
+  _set_:
+    dtype: bfloat16
+    data_parallelism: fsdp
+    mixed_precision: static
+    max_grad_norm: 500.0
+    fp16_loss_scale:
+    - 128.0
+    - 0.0001
+    gc_every_n_steps: null
+    grad_check: false
+    anomaly_detection: false
+criterion:
+  config:
+    loss_config:
+      _set_:
+        beta: 0.001
+        group_size: 2
+        forward_group_size: 2
+        length_normalization: false
+    reward:
+      config:
+        _set_:
+          prompt_key: question
+          tokenizer: /datasets/pretrained-llms/Llama-3.1-8B-Instruct
+          veriscore_server_addr: http://127.0.0.1:42000/veriscore
+          len_reward_lambda: 0.0
+          llm_reward_lambda: 0.0
+          check_cot_format: false
+          judgment_extractor: llama_pointwise_extractor
+      _set_:
+        name: veriscore_reward
+    _set_:
+      vllm_model_actor_name: vllm_policy
+      vllm_reference_model_actor_name: vllm_reference
+      vllm_reward_model_actor_name: vllm_reward
+  _set_:
+    name: grpo
+optimizer:
+  config:
+    _set_:
+      lr: 1e-06
+      betas:
+      - 0.9
+      - 0.95
+      eps: 1e-08
+      weight_decay: 0.1
+      amsgrad: false
+      maximize: false
+      capturable: false
+      differentiable: false
+      impl: auto
+  _set_:
+    name: adamw
+lr_scheduler:
+  config:
+    _set_:
+      cycle_len: null
+      num_warmup_steps: 0
+      cycle_mul: 1.0
+      lr_mul: 1.0
+      start_lr: 0.0
+      final_lr: null
+      final_lr_scale: 0.2
+  _set_:
+    name: cosine_annealing
+regime:
+  _set_:
+    num_steps: 2
+    num_data_epochs: 1
+    validate_at_start: false
+    validate_after_n_steps: 0
+    validate_every_n_steps: null
+    validate_after_n_data_epochs: 0
+    validate_every_n_data_epochs: null
+    checkpoint_after_n_steps: 0
+    checkpoint_every_n_steps: null
+    checkpoint_after_n_data_epochs: 0
+    checkpoint_every_n_data_epochs: null
+    save_model_only: false
+    save_as_hugging_face: false
+    keep_last_n_checkpoints: 1
+    keep_best_n_checkpoints: null
+    keep_checkpoint_every_n_steps: null
+    publish_metrics_after_n_steps: 0
+    publish_metrics_every_n_steps: 1
+    publish_metrics_after_n_data_epochs: 0
+    publish_metrics_every_n_data_epochs: null
+vllm:
+  _set_:
+    ray_cluster_ip_address: 127.0.0.1
+    ray_actors:
+    - ray_actor_name: vllm_policy
+      num_replicas: 1
+      vllm_engine_args:
+        model: /checkpoint/sft
+        tokenizer: /datasets/pretrained-llms/Llama-3.1-8B-Instruct
+        tensor_parallel_size: 1
+        enforce_eager: true
+      vllm_sampling_params:
+        n: 2
+        temperature: 1.0
+        max_tokens: 256
+      init_update_process_group: true
+    - ray_actor_name: vllm_reference
+      num_replicas: 1
+      vllm_engine_args:
+        model: /checkpoint/sft
+        tokenizer: /datasets/pretrained-llms/Llama-3.1-8B-Instruct
+        tensor_parallel_size: 1
+        enforce_eager: true
+      vllm_sampling_params:
+        n: 1
+        temperature: 1.0
+        max_tokens: 1
+        prompt_logprobs: 1
+        detokenize: false
+      init_update_process_group: false
+    - ray_actor_name: vllm_reward
+      num_replicas: 1
+      vllm_engine_args:
+        model: /datasets/pretrained-llms/Llama-3.1-8B-Instruct
+        tokenizer: /datasets/pretrained-llms/Llama-3.1-8B-Instruct
+        tensor_parallel_size: 1
+        enforce_eager: true
+        task: generate
+        hf_overrides:
+          architectures:
+          - LlamaForCausalLM
+      vllm_sampling_params:
+        n: 1
+        temperature: 0.7
+        top_p: 0.9
+        max_tokens: 256
+      init_update_process_group: false
+common:
+  torch:
+    _set_:
+      num_threads: null
+      allow_tf32: true
+      fp16_reduced_precision: true
+      bf16_reduced_precision: true
+      default_sdpa: torch
+      compiled_region_activation_memory_budget: 1.0
+  metric_recorders:
+    log:
+      _set_:
+        enabled: true
+    jsonl:
+      _set_:
+        enabled: true
+    tensorboard:
+      _set_:
+        enabled: false
+    wandb:
+      _set_:
+        enabled: false
+        entity: null
+        project: online_grpo_v0.5
+        run_id: auto
+        run_name: smoke_grpo
+        group: null
+        job_type: null
+        resume_mode: allow
+  profilers:
+    torch:
+      _set_:
+        enabled: false
+        skip_n_steps: 4
+        wait_n_steps: 0
+        num_warmup_steps: 1
+        num_active_steps: 4
+        repeat: 1
+  assets:
+    _set_:
+      extra_path: null
+      checkpoint_dir: /checkpoint/grpo_smoke
+  _set_:
+    seed: 2
